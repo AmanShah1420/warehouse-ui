@@ -141,8 +141,60 @@ test.describe('technician stock workflow', () => {
     // someone else unloads it between our click and our confirmation
     const other = await apiFor('admin')
     expect((await other.post(`/api/locations/${target}/unload/`, { data: { pallet_id: pallet.id } })).status()).toBe(200)
+    const rejected = page.waitForResponse((r) => r.url().endsWith(`/api/locations/${target}/unload/`) && r.request().method() === 'POST')
     await page.getByTestId('unload-confirm').click()
+    const response = await rejected
+    expect(response.status()).toBe(409)
+    expect((await response.json()).message).toContain('already empty')
     await expect(cell(page, target)).toHaveAttribute('data-state', 'free')
+  })
+
+  test('simultaneous API loads preserve one pallet and return a useful conflict', async () => {
+    const [target] = await stock.freeCells()
+    const a = await apiFor('technician')
+    const b = await apiFor('technician')
+    const n = uid()
+    try {
+      const results = await Promise.all([a, b].map(async (client, i) => {
+        const response = await client.post('/api/pallets/load/', { data: {
+          pallet_number: `E2E-C-${n}-${i}`, barcode: `E2EC${n}${i}`, product_name: 'Concurrent pallet', quantity: 2, location: target,
+        } })
+        const data = await response.json()
+        if (response.status() === 201) stock.track(data.id, target)
+        return { status: response.status(), data }
+      }))
+      expect(results.map((r) => r.status).sort()).toEqual([201, 409])
+      const winner = results.find((r) => r.status === 201)!.data
+      expect(results.find((r) => r.status === 409)!.data.code).toBe('conflict')
+      const floor = await (await a.get('/api/locations/')).json()
+      expect(floor.locations.find((c: { code: string }) => c.code === target).pallet.id).toBe(winner.id)
+      const matches = await (await a.get(`/api/pallets/?q=E2E-C-${n}`)).json()
+      expect(matches.count).toBe(1)
+    } finally {
+      await a.dispose()
+      await b.dispose()
+    }
+  })
+
+  test('a full warehouse prevents loading and becomes available after unloading', async ({ page }) => {
+    const client = await apiFor('technician')
+    try {
+      const floor = await (await client.get('/api/locations/')).json()
+      const available = floor.locations.filter((c: { state: string }) => c.state === 'free')
+      const loaded = []
+      for (const target of available) loaded.push(await stock.load(target.code))
+      await signInAs(page, 'technician')
+      await expect(page.getByTestId('occupancy-summary')).toContainText('24 occupied · 0 free')
+      await expect(page.getByTestId('open-load')).toBeDisabled()
+      await expect(page.getByRole('status')).toContainText('Warehouse full')
+      await expect(page.getByTestId('map-refreshed')).toContainText('Last refreshed')
+      const pallet = loaded[0]!
+      expect((await client.post(`/api/locations/${pallet.location}/unload/`, { data: { pallet_id: pallet.id } })).status()).toBe(200)
+      await expect(page.getByTestId('open-load')).toBeEnabled({ timeout: 5000 })
+      await expect(page.getByTestId('occupancy-summary')).toContainText('23 occupied · 1 free')
+    } finally {
+      await client.dispose()
+    }
   })
 })
 
@@ -216,6 +268,16 @@ test.describe('auditor dashboard', () => {
     await expect(rows.last().locator('td').nth(1)).toHaveText(String(before + 1))
     await expect(page.getByTestId('history-definition')).toContainText('23:59:59')
   })
+
+  test('pallet search explains empty results and request failures', async ({ page }) => {
+    await signInAs(page, 'auditor', '/dashboard')
+    const search = page.getByRole('textbox', { name: 'Search pallets' })
+    await search.fill(`NO-MATCH-${uid()}`)
+    await expect(page.getByTestId('pallet-empty')).toHaveText('No pallets match your search.')
+    await page.route('**/api/pallets/**', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ code: 'warehouse_busy', message: 'Temporarily unavailable.', fields: {} }) }))
+    await search.fill('request-failure')
+    await expect(page.getByRole('alert')).toContainText('Could not load pallets.')
+  })
 })
 
 test.describe('live updates across sessions', () => {
@@ -265,10 +327,42 @@ test.describe('user administration', () => {
     await p2.getByRole('button', { name: 'Sign in' }).click()
     await expect(p2.getByTestId('current-role')).toHaveText('auditor')
 
+    // Role changes propagate without reloading, including an already-open form.
+    const role = row.getByLabel(`Role for ${username}`)
+    await role.selectOption('technician')
+    await expect(p2.getByTestId('current-role')).toHaveText('technician', { timeout: 5000 })
+    await p2.getByTestId('open-load').click()
+    await expect(p2.getByTestId('load-form')).toBeVisible()
+    await role.selectOption('auditor')
+    await expect(p2.getByTestId('current-role')).toHaveText('auditor', { timeout: 5000 })
+    await expect(p2.getByTestId('load-form')).toBeHidden()
+    await expect(p2.getByTestId('open-load')).toHaveCount(0)
+    await p2.goto('/dashboard')
+    await expect(p2.getByTestId('stats')).toBeVisible()
+    await role.selectOption('technician')
+    await expect(p2).toHaveURL(/\/$/, { timeout: 5000 })
+    await expect(p2.getByTestId('history-chart')).toHaveCount(0)
+    await role.selectOption('auditor')
+    await expect(p2.getByTestId('current-role')).toHaveText('auditor', { timeout: 5000 })
+
+    const current = (await (await (await apiFor('admin')).get('/api/users/')).json()).find((u: { username: string }) => u.username === username)
+    expect(current.last_login).toBeTruthy()
+
+    // Reopening password dialogs must not carry a draft or validation error.
+    await row.getByRole('button', { name: 'Set password' }).click()
+    const passwordDialog = page.getByRole('dialog')
+    await passwordDialog.getByLabel(/New password/).fill('123')
+    await passwordDialog.getByRole('button', { name: 'Set password', exact: true }).click()
+    await expect(passwordDialog.getByRole('alert')).toBeVisible()
+    await passwordDialog.getByRole('button', { name: 'Cancel' }).click()
+    await page.getByTestId(`user-row-${creds('technician').username}`).getByRole('button', { name: 'Set password' }).click()
+    await expect(passwordDialog.getByLabel(/New password/)).toHaveValue('')
+    await expect(passwordDialog.getByRole('alert')).toHaveCount(0)
+    await passwordDialog.getByRole('button', { name: 'Cancel' }).click()
+
     await row.getByRole('button', { name: 'Remove access' }).click()
     await expect(row).toContainText('Removed')
-    await p2.reload() // existing token no longer valid
-    await expect(p2.getByTestId('login-form')).toBeVisible()
+    await expect(p2.getByTestId('login-form')).toBeVisible({ timeout: 5000 })
     await p2.getByLabel('Username').fill(username)
     await p2.getByRole('textbox', { name: /password/i }).fill(password)
     await p2.getByRole('button', { name: 'Sign in' }).click()

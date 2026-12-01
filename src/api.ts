@@ -26,7 +26,7 @@ export const setUnauthorizedHandler = (fn: (() => void) | null) => {
   onUnauthorized = fn
 }
 
-export async function api<T>(path: string, init: { method?: string; body?: unknown; auth?: boolean } = {}): Promise<T> {
+export async function api<T>(path: string, init: { method?: string; body?: unknown; auth?: boolean; signal?: AbortSignal } = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' }
   const token = tokenStore.get()
   if (token && init.auth !== false) headers.Authorization = `Token ${token}`
@@ -37,6 +37,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
       method: init.method ?? 'GET',
       headers,
       body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+      signal: init.signal,
     })
   } catch {
     throw new ApiError(0, 'network_error', 'Cannot reach the server. Check your connection and try again.')
@@ -50,7 +51,8 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   }
   if (!res.ok) {
     const d = (data ?? {}) as { code?: string; message?: string; fields?: Record<string, string[]> }
-    if (res.status === 401 && init.auth !== false) onUnauthorized?.()
+    // A late response from a previous login must not clear a newer session.
+    if (res.status === 401 && init.auth !== false && token === tokenStore.get()) onUnauthorized?.()
     throw new ApiError(res.status, d.code ?? 'error', d.message ?? `Request failed (${res.status}).`, d.fields ?? {})
   }
   return data as T

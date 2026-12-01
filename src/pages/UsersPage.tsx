@@ -1,4 +1,4 @@
-import { Alert, Badge, Button, Card, Group, Modal, NativeSelect, PasswordInput, ScrollArea, Stack, Table, Text, TextInput, Title } from '@mantine/core'
+import { Alert, Badge, Button, Card, Group, Modal, NativeSelect, PasswordInput, ScrollArea, SimpleGrid, Stack, Table, Text, TextInput, Title } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
@@ -15,7 +15,7 @@ const ROLE_OPTIONS = [
 export default function UsersPage() {
   const qc = useQueryClient()
   const { user: me } = useAuth()
-  const users = useQuery({ queryKey: ['users'], queryFn: () => api<User[]>('/users/') })
+  const users = useQuery({ queryKey: ['users'], queryFn: () => api<User[]>('/users/'), refetchInterval: 5000 })
   const refresh = () => qc.invalidateQueries({ queryKey: ['users'] })
   const [resetFor, setResetFor] = useState<User | null>(null)
 
@@ -45,7 +45,7 @@ export default function UsersPage() {
                     {u.role === 'admin' ? (
                       <Badge>Admin</Badge>
                     ) : (
-                      <NativeSelect aria-label={`Role for ${u.username}`} data={ROLE_OPTIONS} value={u.role} onChange={(e) => patch.mutate({ id: u.id, body: { role: e.target.value as User['role'] } })} />
+                      <NativeSelect aria-label={`Role for ${u.username}`} data={ROLE_OPTIONS} value={u.role} disabled={patch.isPending} onChange={(e) => patch.mutate({ id: u.id, body: { role: e.target.value as User['role'] } })} />
                     )}
                   </Table.Td>
                   <Table.Td><Badge color={u.is_active ? 'green' : 'gray'} variant="light">{u.is_active ? 'Active' : 'Removed'}</Badge></Table.Td>
@@ -53,7 +53,7 @@ export default function UsersPage() {
                   <Table.Td>
                     <Group gap="xs" wrap="nowrap">
                       {u.role !== 'admin' && (
-                        <Button size="xs" variant="light" color={u.is_active ? 'red' : 'green'} onClick={() => patch.mutate({ id: u.id, body: { is_active: !u.is_active } })}>
+                        <Button size="xs" variant="light" disabled={patch.isPending} color={u.is_active ? 'red' : 'green'} onClick={() => patch.mutate({ id: u.id, body: { is_active: !u.is_active } })}>
                           {u.is_active ? 'Remove access' : 'Restore access'}
                         </Button>
                       )}
@@ -68,7 +68,7 @@ export default function UsersPage() {
           </Table>
         </ScrollArea>
       </Card>
-      <ResetPassword user={resetFor} onClose={() => setResetFor(null)} />
+      {resetFor && <ResetPassword key={resetFor.id} user={resetFor} onClose={() => setResetFor(null)} />}
     </Stack>
   )
 }
@@ -94,11 +94,11 @@ function CreateUser({ onCreated }: { onCreated: () => void }) {
       <form onSubmit={(e) => { e.preventDefault(); m.mutate() }} data-testid="create-user-form">
         <Stack gap="sm">
           {general && <Alert color="red" role="alert">{general}</Alert>}
-          <Group align="flex-start" grow>
+          <SimpleGrid cols={{ base: 1, sm: 3 }}>
             <TextInput label="Username" value={username} onChange={(e) => setUsername(e.target.value)} error={f('username')} required />
             <PasswordInput label="Initial password" value={password} onChange={(e) => setPassword(e.target.value)} error={f('password')} required />
             <NativeSelect label="Role" data={ROLE_OPTIONS} value={role} onChange={(e) => setRole(e.target.value)} error={f('role')} />
-          </Group>
+          </SimpleGrid>
           <Group><Button type="submit" loading={m.isPending}>Create user</Button></Group>
         </Stack>
       </form>
@@ -106,7 +106,7 @@ function CreateUser({ onCreated }: { onCreated: () => void }) {
   )
 }
 
-function ResetPassword({ user, onClose }: { user: User | null; onClose: () => void }) {
+function ResetPassword({ user, onClose }: { user: User; onClose: () => void }) {
   const [password, setPassword] = useState('')
   const m = useMutation<void, ApiError>({
     mutationFn: () => api<void>(`/users/${user!.id}/reset-password/`, { method: 'POST', body: { password } }),

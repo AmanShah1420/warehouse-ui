@@ -74,6 +74,7 @@ export function LoadModal({ opened, onClose, freeCells, initialLocation, onLoade
     <Modal opened={opened} onClose={onClose} title="Load pallet" centered>
       <form onSubmit={submit} noValidate data-testid="load-form">
         <Stack>
+          {freeCells.length === 0 && <Alert color="yellow" role="status">Warehouse full. Unload a pallet before loading another.</Alert>}
           {formError && (
             <Alert color="red" role="alert" data-testid="load-error">
               {formError}
@@ -101,7 +102,7 @@ export function LoadModal({ opened, onClose, freeCells, initialLocation, onLoade
             <Button variant="default" onClick={onClose} type="button">
               Cancel
             </Button>
-            <Button type="submit" loading={mutation.isPending} data-testid="load-submit">
+            <Button type="submit" loading={mutation.isPending} disabled={freeCells.length === 0} data-testid="load-submit">
               Load pallet
             </Button>
           </Group>

@@ -1,14 +1,15 @@
 import { AppShell, Badge, Burger, Button, Group, Loader, NavLink, Text } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
 import { IconBuildingWarehouse, IconChartBar, IconRobot, IconUsers } from '@tabler/icons-react'
-import type { ReactNode } from 'react'
+import { lazy, Suspense, type ReactNode } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from './auth'
-import DashboardPage from './pages/DashboardPage'
 import LoginPage from './pages/LoginPage'
 import MapPage from './pages/MapPage'
-import ShuttlePage from './pages/ShuttlePage'
-import UsersPage from './pages/UsersPage'
+
+const DashboardPage = lazy(() => import('./pages/DashboardPage'))
+const ShuttlePage = lazy(() => import('./pages/ShuttlePage'))
+const UsersPage = lazy(() => import('./pages/UsersPage'))
 
 function Guard({ allow, children }: { allow: boolean; children: ReactNode }) {
   return allow ? <>{children}</> : <Navigate to="/" replace />
@@ -51,13 +52,15 @@ export default function App() {
         ))}
       </AppShell.Navbar>
       <AppShell.Main>
-        <Routes>
-          <Route path="/" element={<MapPage />} />
-          <Route path="/shuttle" element={<ShuttlePage />} />
-          <Route path="/dashboard" element={<Guard allow={can.dashboard}><DashboardPage /></Guard>} />
-          <Route path="/users" element={<Guard allow={can.admin}><UsersPage /></Guard>} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+        <Suspense fallback={<Loader aria-label="Loading page" />}>
+          <Routes>
+            <Route path="/" element={<MapPage />} />
+            <Route path="/shuttle" element={<ShuttlePage />} />
+            <Route path="/dashboard" element={<Guard allow={can.dashboard}><DashboardPage /></Guard>} />
+            <Route path="/users" element={<Guard allow={can.admin}><UsersPage /></Guard>} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
       </AppShell.Main>
     </AppShell>
   )

@@ -118,6 +118,11 @@ export default function DashboardPage() {
           <Title order={4}>Pallets in stock {pallets.data ? `(${pallets.data.count})` : ''}</Title>
           <TextInput placeholder="Search pallet, barcode, product, location" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search pallets" w={{ base: '100%', sm: 320 }} />
         </Group>
+        {pallets.isLoading && <Loader size="sm" aria-label="Loading pallets" />}
+        {pallets.isError && <Alert color="red" role="alert">Could not load pallets. {pallets.error.message}</Alert>}
+        {pallets.data?.results.length === 0 && (
+          <Text c="dimmed" role="status" data-testid="pallet-empty">{search ? 'No pallets match your search.' : 'There are no pallets in stock.'}</Text>
+        )}
         <ScrollArea>
           <Table fz="sm" data-testid="pallet-table">
             <Table.Thead>
