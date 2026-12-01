@@ -89,6 +89,7 @@ test.describe('technician stock workflow', () => {
     const [free, taken] = await stock.freeCells(2)
     const existing = await stock.load(taken)
     await signInAs(page, 'technician')
+    await expect(cell(page, taken)).toHaveAttribute('data-state', 'occupied')
     const occupiedBefore = await page.getByTestId('occupancy-summary').innerText()
 
     await page.getByTestId('open-load').click()
