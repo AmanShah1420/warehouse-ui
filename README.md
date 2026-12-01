@@ -4,9 +4,9 @@ React + TypeScript (Vite, Mantine, TanStack Query, Recharts) front end for a 5×
 
 | | |
 |---|---|
-| UI repo (this) | `<UI_REPO_URL>` |
-| API repo | `<API_REPO_URL>` (setup in its `README.md`) |
-| Hosted UI / API | `<HOSTED_UI_URL>` / `<HOSTED_API_URL>` |
+| UI repo (this) | [AmanShah1420/warehouse-ui](https://github.com/AmanShah1420/warehouse-ui) |
+| API repo | [AmanShah1420/warehouse-api](https://github.com/AmanShah1420/warehouse-api) · [API setup README](https://github.com/AmanShah1420/warehouse-api/blob/main/README.md) |
+| Hosted UI / API | Pending deployment |
 | Docs | [DESIGN.md](DESIGN.md) · [AI_USAGE.md](AI_USAGE.md) |
 
 **Demo users** (passwords are supplied separately): `demo_admin`, `demo_auditor`, `demo_technician`.

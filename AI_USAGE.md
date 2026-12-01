@@ -21,7 +21,7 @@
 
 ## Remaining uncertainty
 - Not tested on real mobile devices or Safari/Firefox (Chromium emulation only); no automated accessibility audit.
-- Hosted deployment status still needs to be recorded and verified before submission; the README currently contains placeholder hosting URLs.
+- Hosted deployment is pending and still needs to be completed and verified before submission.
 - Time-zone edge cases around DST are not an issue for Asia/Kolkata but are untested for other zones.
 
 ## Candidate review notes
@@ -33,4 +33,4 @@ _To be completed by me before submission: parts I read through and walked myself
 - Inspected the desktop warehouse map and auditor dashboard in Chrome. The existing Playwright mobile-layout test passed; this review did not inspect a real mobile device.
 - Additional simultaneous-load checks exposed SQLite lock contention: one request succeeded while the other returned HTTP 500 in each of 12 trials. Direct service calls confirmed `OperationalError: database is locked`. This remains an open issue despite the existing suite passing.
 - Identified stale frontend permissions after an account role change and an unpopulated last-login field. These remain open issues.
-- Prepared separate local UI/API Git repositories using the candidate's personal GitHub noreply identity and expanded ignore rules for local environment files, database sidecars, and logs. Repository publication and hosted deployment are separate steps.
+- Prepared separate UI/API Git repositories using the candidate's personal GitHub noreply identity and expanded ignore rules for local environment files, database sidecars, and logs. With explicit candidate approval, created the two public repositories under `AmanShah1420`, pushed the initial commits, and verified that the remote commit hashes matched the local commits. Hosted deployment remains pending.
